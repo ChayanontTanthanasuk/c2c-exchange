@@ -1,120 +1,105 @@
 # C2C Crypto Exchange
 
-ระบบตัวกลางแลกเปลี่ยน Cryptocurrency แบบ C2C (Customer-to-Customer) — ผู้ใช้สามารถตั้งประกาศซื้อ/ขายเหรียญ (BTC, ETH, XRP, DOGE) ด้วยเงิน Fiat (THB, USD), จับคู่คำสั่งซื้อขายกับผู้ใช้คนอื่น, โอนเหรียญหากันภายในระบบ หรือโอนออกไปยัง wallet ภายนอกได้ แนวคิดอ้างอิงจาก [Binance C2C](https://c2c.binance.com/th/trade/buy/BTC)
+ระบบตัวกลางแลกเปลี่ยน Cryptocurrency แบบ C2C (Customer-to-Customer) — ผู้ใช้ตั้งประกาศซื้อ/ขายเหรียญ (BTC, ETH, XRP, DOGE) ด้วยเงิน Fiat (THB, USD) จับคู่ซื้อขายกับผู้ใช้คนอื่นในระบบ โอนเหรียญหากันภายในระบบ หรือโอนออกไปยัง wallet ภายนอกได้ แนวคิดอ้างอิงจาก [Binance C2C](https://c2c.binance.com/th/trade/buy/BTC)
 
-ทำขึ้นเพื่อส่งเป็นข้อสอบตำแหน่ง Backend Developer โดยแบ่งเป็น 2 ส่วนตามโจทย์ พร้อมเว็บหน้าบ้านเพิ่มเติมนอกเหนือจากโจทย์เพื่อสาธิตการทำงานของ API
+ทำขึ้นเพื่อส่งเป็นข้อสอบตำแหน่ง Backend Developer (ข้อ 1: ออกแบบ ER Diagram, ข้อ 2: implement ด้วย Node.js) โดยมีเว็บหน้าบ้าน (`frontend/`) เพิ่มเติมนอกเหนือจากโจทย์ ไว้สาธิต/ทดสอบการทำงานของ API ผ่านเบราว์เซอร์
 
-## โครงสร้างโปรเจกต์
+โปรเจกต์แบ่งเป็น 2 ส่วน ต้องรันแยกกันคนละ terminal:
 
 ```
 c2c-exchange/
-├── backend-test/     # ข้อสอบข้อ 1 + ข้อ 2 — REST API (Node.js/TypeScript + Express + Prisma + MySQL)
-├── frontend/         # ส่วนเสริม (ไม่ใช่โจทย์) — เว็บ UI (React + Vite) สำหรับใช้งานและทดสอบ API ผ่านหน้าเว็บ
-└── docs/
-    └── er-diagram.png   # รูป ER Diagram (ข้อ 1)
+├── backend-test/   ← REST API (Node.js + TypeScript + Express + Prisma + MySQL)  รันที่ port 3000
+└── frontend/       ← เว็บ UI (React + Vite)  รันที่ port 5173
 ```
-
-> โปรเจกต์นี้เป็น monorepo แบ่งเป็น 2 แอปแยกอิสระ ต้อง `npm install` และรันแยกกันคนละ terminal
 
 ---
 
-## ข้อ 1 — ER Diagram
+## วิธีรันโปรเจกต์ (ทำตามลำดับตั้งแต่ต้น)
 
-![ER Diagram](./docs/er-diagram.png)
+### สิ่งที่ต้องติดตั้งไว้ก่อน
 
-ระบบมี 5 ตารางหลัก:
-
-| ตาราง | หน้าที่ |
+| เครื่องมือ | เวอร์ชัน |
 |---|---|
-| `users` | บัญชีผู้ใช้ / ข้อมูลสำหรับ login |
-| `wallets` | ยอดเงินคงเหลือของผู้ใช้ แยก 1 แถวต่อ 1 สกุลเงิน (THB, USD, BTC, ETH, XRP, DOGE) มีทั้ง `balance` (ใช้ได้จริง) และ `frozen_balance` (ถูกล็อกไว้ตอนตั้งประกาศขาย) |
-| `advertisements` | ประกาศตั้งซื้อ/ขายเหรียญของผู้ใช้แต่ละคน (เทียบเท่าหน้า P2P ads ของ Binance) |
-| `orders` | รายการที่เกิดขึ้นเมื่อมีผู้ใช้อีกคนกดจับคู่กับประกาศ ตามด้วย flow แจ้งโอนเงิน → ยืนยันรับเงิน → ปล่อยเหรียญ |
-| `transactions` | สมุดบัญชีกลาง (ledger) บันทึกการเข้า/ออกของเงินทุกประเภท ทั้งจากการซื้อขาย, โอนภายในระบบ, และโอนเข้า/ออกนอกระบบ |
+| [Node.js](https://nodejs.org) | 18 ขึ้นไป |
+| Docker Desktop (สำหรับรัน MySQL) | — หรือจะติดตั้ง MySQL 8 เองก็ได้ |
+| Git | — |
 
-ความสัมพันธ์โดยสรุป:
-
-```
-USERS ──┬──< WALLETS ──< TRANSACTIONS
-        ├──< ADVERTISEMENTS ──< ORDERS ──< TRANSACTIONS
-        ├──< ORDERS (as buyer)
-        └──< ORDERS (as seller)
-```
-
-คำอธิบายแต่ละตาราง/คอลัมน์แบบละเอียด ดูได้ที่ [`backend-test/src/docs/DATABASE_DESIGN.md`](./backend-test/src/docs/DATABASE_DESIGN.md) และ schema จริงที่ implement ด้วย Prisma อยู่ที่ [`backend-test/prisma/schema.prisma`](./backend-test/prisma/schema.prisma)
-
----
-
-## ข้อ 2 — Backend Implementation
-
-Implement ด้วย **Node.js + TypeScript + Express + Prisma ORM + MySQL**
-
-| ส่วน | ตำแหน่งไฟล์ | รายละเอียด |
-|---|---|---|
-| Models + Relationships | `backend-test/src/models/*.model.ts` | Prisma query helper แต่ละ model เช่น `user.model.ts` มี `findWithWallets()`, `findWithAdvertisements()` ดึงข้อมูล model ที่สัมพันธ์กัน (เทียบเท่า Eloquent Relationships) |
-| Controllers | `backend-test/src/controllers/*.controller.ts` | Auth, Wallet, Advertisement, Order, Transaction |
-| Routes | `backend-test/src/routes/*.routes.ts` | Mount ทั้งหมดที่ `backend-test/src/routes/index.ts` |
-| Services (business logic) | `backend-test/src/services/*.service.ts` | ล็อก/ปลดล็อกยอดเหรียญ, settle order แบบ atomic, โอนเงินภายใน/ภายนอก |
-| Seed ข้อมูลทดสอบ | `backend-test/prisma/seed.ts` | สร้าง user, wallet, ประกาศ, order, transaction ตัวอย่าง |
-
-รายละเอียดวิธีรันและเอกสาร API แบบเต็มอยู่ใน **[`backend-test/README.md`](./backend-test/README.md)**
-
----
-
-## เว็บหน้าบ้าน (Frontend) — ส่วนเสริมนอกเหนือโจทย์
-
-เพิ่มเว็บ UI (React + Vite) เพื่อใช้เดโมและทดสอบการทำงานของ API ที่ทำในข้อ 2 แบบเห็นภาพจริง ไม่ได้เป็นส่วนหนึ่งของโจทย์ที่กำหนด
-
-รายละเอียด/วิธีรัน ดูที่ **[`frontend/README.md`](./frontend/README.md)**
-
----
-
-## วิธี Run ทั้งโปรเจกต์ (Quick Start)
-
-ต้องรัน 2 ส่วนพร้อมกัน คนละ terminal: **Backend API** (port 3000) และ **Frontend** (port 5173, ใช้ optional)
-
-### สิ่งที่ต้องมี
-
-- [Node.js](https://nodejs.org) 18 ขึ้นไป
-- MySQL 8 (หรือใช้ Docker ที่เตรียมไว้ให้แล้ว ไม่ต้องติดตั้งเอง)
-- Git
-
-### 1. Clone โปรเจกต์
+### 1) Clone โปรเจกต์
 
 ```bash
 git clone https://github.com/ChayanontTanthanasuk/c2c-exchange.git
 cd c2c-exchange
 ```
 
-### 2. รัน Backend API
+### 2) รัน Backend (API) — ทำก่อน เพราะ Frontend ต้องพึ่งพา
 
 ```bash
 cd backend-test
 npm install
-docker compose up -d              # เริ่ม MySQL ผ่าน Docker (แนะนำ)
-cp .env.example .env              # แล้วแก้ DATABASE_URL/JWT_SECRET ตามต้องการ
-npx prisma migrate dev --name init
-npm run seed                      # สร้างข้อมูลทดสอบ
-npm run dev                       # http://localhost:3000
 ```
 
-ขั้นตอนละเอียด + troubleshooting ดูที่ [`backend-test/src/docs/getting-started.md`](./backend-test/src/docs/getting-started.md)
+**เริ่มฐานข้อมูล MySQL ด้วย Docker** (ไม่ต้องสร้าง database เอง มีสคริปต์เตรียมให้แล้ว):
 
-### 3. รัน Frontend (optional)
+```bash
+docker compose up -d
+```
 
-เปิด terminal ใหม่ (เก็บ backend ให้รันค้างไว้):
+รอประมาณ 10–15 วินาทีให้ MySQL พร้อมรับการเชื่อมต่อ
+
+**ตั้งค่า Environment Variables**
+
+```bash
+cp .env.example .env
+```
+
+ค่า default ใน `.env.example` ตั้งไว้ให้ตรงกับ `docker-compose.yml` อยู่แล้ว (user `root`, password `password`, database `c2c_crypto_exchange`) ถ้าใช้ Docker ตามขั้นตอนข้างบนไม่ต้องแก้อะไรเพิ่ม แต่ถ้าใช้ MySQL ของตัวเองให้แก้ `DATABASE_URL` ให้ตรงกับ user/password ที่มี:
+
+```env
+DATABASE_URL="mysql://root:password@localhost:3306/c2c_crypto_exchange"
+JWT_SECRET="your-super-secret-jwt-key-change-this-in-production"
+JWT_EXPIRES_IN="7d"
+PORT=3000
+```
+
+**สร้างตารางในฐานข้อมูล (migration)**
+
+```bash
+npx prisma migrate dev --name init
+```
+
+คำสั่งนี้จะสร้าง database, สร้างตารางทั้งหมด (`users`, `wallets`, `advertisements`, `orders`, `transactions`) และ generate Prisma Client ให้อัตโนมัติ
+
+**ใส่ข้อมูลทดสอบ (seed)**
+
+```bash
+npm run seed
+```
+
+จะได้ user ทดสอบ 4 คน พร้อม wallet/ประกาศซื้อขาย/ประวัติธุรกรรมตัวอย่าง (รายละเอียดด้านล่าง)
+
+**เริ่มรัน server**
+
+```bash
+npm run dev
+```
+
+เห็นข้อความ `Server running on http://localhost:3000` แปลว่าใช้ได้แล้ว ลองเช็คได้ที่ `http://localhost:3000/health`
+
+### 3) รัน Frontend (เว็บหน้าบ้าน)
+
+เปิด terminal ใหม่อีกอัน (ให้ backend รันค้างไว้ที่หน้าต่างเดิม อย่าปิด) แล้ว:
 
 ```bash
 cd frontend
 npm install
-npm run dev                       # http://localhost:5173
+npm run dev
 ```
 
-Frontend proxy request `/api/*` ไปที่ `http://localhost:3000` ให้อัตโนมัติ (ตั้งไว้ใน `vite.config.ts`) ไม่ต้องตั้งค่า `.env` เพิ่ม
+เปิดเบราว์เซอร์ไปที่ `http://localhost:5173` — ไม่ต้องตั้งค่าอะไรเพิ่ม เพราะ Vite ตั้ง proxy ส่งต่อ request `/api/*` ไปที่ backend `localhost:3000` ให้อัตโนมัติอยู่แล้ว (ถ้า backend ไม่ได้รันอยู่ หน้าเว็บจะขึ้น error ตอนโหลดข้อมูล)
 
-### 4. Login ทดสอบ
+### 4) ทดลองใช้งาน
 
-Seed ไว้ให้ 4 บัญชี รหัสผ่านเดียวกันหมด:
+ล็อกอินด้วยบัญชีที่ seed ไว้ให้ (รหัสผ่านเดียวกันหมด: `password123`):
 
 | Email | Password |
 |---|---|
@@ -123,34 +108,66 @@ Seed ไว้ให้ 4 บัญชี รหัสผ่านเดีย�
 | charlie@example.com | password123 |
 | dana@example.com | password123 |
 
-แต่ละบัญชีมี wallet ครบทั้ง 6 สกุล (THB, USD, BTC, ETH, XRP, DOGE) พร้อมประกาศซื้อ/ขายและประวัติธุรกรรมตัวอย่าง — รายละเอียดใน [`backend-test/prisma/seed.ts`](./backend-test/prisma/seed.ts)
+หรือกด Register สมัครบัญชีใหม่เองก็ได้ (จะได้ THB wallet ว่างมาให้อัตโนมัติ)
 
 ---
 
-## ฟีเจอร์หลักตามโจทย์
+## รายละเอียดเล็กน้อยเพิ่มเติม
 
-- [x] สร้างบัญชีผู้ใช้ (register/login ด้วย JWT, password hash ด้วย bcrypt)
+### ข้อมูลที่ seed ไว้ให้
+
+- 4 users (alice, bob, charlie, dana) แต่ละคนมี wallet ครบ 6 สกุล: THB, USD, BTC, ETH, XRP, DOGE
+- ประกาศซื้อ/ขายตัวอย่าง 4 รายการ (alice ขาย BTC, bob ขาย ETH, charlie รับซื้อ XRP, dana ขาย DOGE)
+- Order ตัวอย่าง 3 รายการ (2 รายการสำเร็จแล้ว, 1 รายการรอโอนเงิน) พร้อมประวัติ transaction ที่เกี่ยวข้อง
+
+### ER Diagram (ข้อ 1)
+
+![ER Diagram](./docs/er-diagram.png)
+
+5 ตารางหลัก: `users` → `wallets` (1 คนหลาย wallet แยกตามสกุลเงิน) → `advertisements` (ประกาศซื้อ/ขาย) → `orders` (เกิดเมื่อมีคนกดจับคู่กับประกาศ) → `transactions` (ledger บันทึกทุกการเคลื่อนไหวของเงิน ทั้งจากการเทรด, โอนภายในระบบ, โอนเข้า/ออกนอกระบบ)
+
+```
+USERS ──┬──< WALLETS ──< TRANSACTIONS
+        ├──< ADVERTISEMENTS ──< ORDERS ──< TRANSACTIONS
+        ├──< ORDERS (as buyer)
+        └──< ORDERS (as seller)
+```
+
+### ฟีเจอร์หลักตามโจทย์
+
+- [x] สร้างบัญชีผู้ใช้ (register/login ด้วย JWT, hash password ด้วย bcrypt)
 - [x] ตั้งประกาศซื้อ-ขาย Cryptocurrency (BTC, ETH, XRP, DOGE) ด้วยเงิน Fiat (THB, USD)
-- [x] จับคู่คำสั่งซื้อขายกับผู้ใช้อื่นในระบบ (สร้าง Order จากประกาศ → แจ้งโอนเงิน → ผู้ขายยืนยัน → ปล่อยเหรียญอัตโนมัติ)
+- [x] จับคู่คำสั่งซื้อขายกับผู้ใช้อื่น (สร้าง Order จากประกาศ → ผู้ซื้อแจ้งโอนเงิน → ผู้ขายยืนยัน → ระบบปล่อยเหรียญอัตโนมัติ)
 - [x] โอนเหรียญให้ผู้ใช้อื่นภายในระบบ (internal transfer)
 - [x] โอนเหรียญออกไปนอกระบบ (external transfer ไปยัง address ภายนอก)
-- [x] บันทึกการโอนเงินและซื้อ-ขายแลกเปลี่ยนทุกรายการลง ledger (`transactions`)
+- [x] บันทึกการโอนเงินและซื้อ-ขายทุกรายการลง ledger (`transactions`)
 
----
+### API หลักๆ (backend, prefix `/api`)
 
-## เอกสารเพิ่มเติม
+| Method | Path | คำอธิบาย |
+|---|---|---|
+| POST | `/auth/register`, `/auth/login` | สมัคร/เข้าสู่ระบบ |
+| GET | `/wallets` | ดู wallet ทั้งหมดของตัวเอง |
+| GET/POST | `/advertisements` | ดู/ลงประกาศซื้อขาย |
+| POST | `/orders` | สร้าง order จากประกาศ |
+| PUT | `/orders/:id/pay` `/orders/:id/confirm` `/orders/:id/cancel` | flow แจ้งโอนเงิน / ยืนยัน / ยกเลิก |
+| GET/POST | `/transactions`, `/transactions/internal`, `/transactions/external` | ดูประวัติ / โอนภายใน / โอนออกนอกระบบ |
 
-| เอกสาร | อธิบาย |
-|---|---|
-| [`backend-test/README.md`](./backend-test/README.md) | วิธีรัน backend + API endpoint list + ตัวอย่าง curl |
-| [`backend-test/src/docs/getting-started.md`](./backend-test/src/docs/getting-started.md) | วิธีติดตั้งแบบละเอียดทีละขั้น + troubleshooting |
-| [`backend-test/src/docs/api-reference.md`](./backend-test/src/docs/api-reference.md) | API reference แบบเต็ม (request/response ทุก endpoint) |
-| [`backend-test/src/docs/DATABASE_DESIGN.md`](./backend-test/src/docs/DATABASE_DESIGN.md) | คำอธิบาย ER Diagram / schema แบบละเอียดทุกคอลัมน์ |
-| [`frontend/README.md`](./frontend/README.md) | วิธีรันเว็บหน้าบ้าน + หน้าที่มีให้ใช้งาน |
+ทดสอบ endpoint ทั้งหมดได้ง่ายๆ ผ่านหน้าเว็บที่ `http://localhost:5173/tester` (มี API tester ในตัว ไม่ต้องเปิด Postman)
 
-## Tech Stack
+### หน้าเว็บที่มีให้ใช้ (frontend)
 
-| ส่วน | เทคโนโลยี |
-|---|---|
-| Backend | Node.js, TypeScript, Express, Prisma ORM, MySQL, JWT, bcrypt, Zod |
-| Frontend | React 18, TypeScript, Vite, React Router, Axios |
+Marketplace (`/`) ดูและกดซื้อ/ขายจากประกาศ, Wallets (`/wallets`) ดูยอดเงิน, Orders (`/orders`) จัดการ order ฝั่งซื้อ/ขาย, Post Ad (`/ads/create`) ลงประกาศใหม่, API Tester (`/tester`) ยิง API ทดสอบได้ทุก endpoint
+
+### Tech Stack
+
+Backend: Node.js, TypeScript, Express, Prisma ORM, MySQL, JWT, bcrypt, Zod
+Frontend: React 18, TypeScript, Vite, React Router, Axios
+
+### Troubleshooting สั้นๆ
+
+- **ต่อ MySQL ไม่ได้**: เช็คว่า `docker compose ps` เห็น container รันอยู่ (ใน `backend-test/`), รอให้ครบ ~15 วิหลัง `docker compose up -d`
+- **`Table does not exist`**: ยังไม่ได้รัน `npx prisma migrate dev --name init`
+- **Frontend ขึ้น error ตอนโหลดข้อมูล**: backend ยังไม่ได้รัน หรือรันคนละ port จาก 3000 (แก้ proxy ได้ที่ `frontend/vite.config.ts`)
+
+เอกสารแบบละเอียดกว่านี้ (schema ทุกคอลัมน์, API request/response แบบเต็ม) มีอยู่ใน `backend-test/src/docs/` เผื่ออยากอ่านเพิ่ม แต่ทำตามขั้นตอนด้านบนของไฟล์นี้ก็รันโปรเจกต์ได้ครบแล้ว
