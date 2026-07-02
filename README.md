@@ -122,7 +122,9 @@ npm run dev
 
 ### ER Diagram (ข้อ 1)
 
-📄 [ดู ER Diagram](./docs/er-diagram.pdf)
+![ER Diagram](./docs/er-diagram.png)
+
+([ไฟล์ PDF ต้นฉบับ](./docs/er-diagram.pdf))
 
 5 ตารางหลัก: `users` → `wallets` (1 คนหลาย wallet แยกตามสกุลเงิน) → `advertisements` (ประกาศซื้อ/ขาย) → `orders` (เกิดเมื่อมีคนกดจับคู่กับประกาศ) → `transactions` (ledger บันทึกทุกการเคลื่อนไหวของเงิน ทั้งจากการเทรด, โอนภายในระบบ, โอนเข้า/ออกนอกระบบ)
 
