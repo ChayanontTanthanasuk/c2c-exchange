@@ -31,7 +31,7 @@ git clone https://github.com/ChayanontTanthanasuk/c2c-exchange.git
 cd c2c-exchange
 ```
 
-### 2) รัน Backend (API) — ทำก่อน เพราะ Frontend ต้องพึ่งพา
+### 2) รัน Backend (API)
 
 ```bash
 cd backend-test
