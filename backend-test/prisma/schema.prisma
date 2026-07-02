@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(150)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  wallets               Wallet[]
+  advertisements        Advertisement[]
+  buyOrders             Order[]       @relation("BuyerOrders")
+  sellOrders            Order[]       @relation("SellerOrders")
+  transactions          Transaction[] @relation("UserTransactions")
+  relatedTransactions   Transaction[] @relation("RelatedUserTransactions")
+
+  @@map("users")
+}
+
+model Wallet {
+  id             Int      @id @default(autoincrement())
+  userId         Int      @map("user_id")
+  currencyCode   String   @map("currency_code") @db.VarChar(10)
+  balance        Decimal  @default(0) @db.Decimal(28, 8)
+  frozenBalance  Decimal  @default(0) @map("frozen_balance") @db.Decimal(28, 8)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id])
+  transactions Transaction[]
+
+  @@unique([userId, currencyCode])
+  @@map("wallets")
+}
+
+enum AdType {
+  BUY
+  SELL
+}
+
+enum AdStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+model Advertisement {
+  id                Int      @id @default(autoincrement())
+  userId            Int      @map("user_id")
+  type              AdType
+  cryptoCurrency    String   @map("crypto_currency") @db.VarChar(10)
+  fiatCurrency      String   @map("fiat_currency") @db.VarChar(10)
+  pricePerUnit      Decimal  @map("price_per_unit") @db.Decimal(18, 2)
+  totalAmount       Decimal  @map("total_amount") @db.Decimal(28, 8)
+  availableAmount   Decimal  @map("available_amount") @db.Decimal(28, 8)
+  minLimit          Decimal  @map("min_limit") @db.Decimal(18, 2)
+  maxLimit          Decimal  @map("max_limit") @db.Decimal(18, 2)
+  status            AdStatus @default(ACTIVE)
+  termsInstruction  String?  @map("terms_instruction") @db.Text
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user   User    @relation(fields: [userId], references: [id])
+  orders Order[]
+
+  @@map("advertisements")
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  SUCCESS
+  CANCELLED
+}
+
+model Order {
+  id            Int         @id @default(autoincrement())
+  adId          Int         @map("ad_id")
+  buyerId       Int         @map("buyer_id")
+  sellerId      Int         @map("seller_id")
+  cryptoAmount  Decimal     @map("crypto_amount") @db.Decimal(28, 8)
+  fiatAmount    Decimal     @map("fiat_amount") @db.Decimal(18, 2)
+  status        OrderStatus @default(PENDING_PAYMENT)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  advertisement Advertisement @relation(fields: [adId], references: [id])
+  buyer         User          @relation("BuyerOrders", fields: [buyerId], references: [id])
+  seller        User          @relation("SellerOrders", fields: [sellerId], references: [id])
+  transactions  Transaction[]
+
+  @@map("orders")
+}
+
+enum TransactionType {
+  C2C_TRADE
+  INTERNAL_TRANSFER
+  EXTERNAL_TRANSFER_OUT
+  EXTERNAL_TRANSFER_IN
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model Transaction {
+  id              Int               @id @default(autoincrement())
+  userId          Int               @map("user_id")
+  walletId        Int               @map("wallet_id")
+  type            TransactionType
+  amount          Decimal           @db.Decimal(28, 8)
+  currencyCode    String            @map("currency_code") @db.VarChar(10)
+  relatedUserId   Int?              @map("related_user_id")
+  externalAddress String?           @map("external_address") @db.VarChar(255)
+  orderId         Int?              @map("order_id")
+  status          TransactionStatus @default(SUCCESS)
+  metadata        Json?
+  createdAt       DateTime          @default(now()) @map("created_at")
+
+  user        User   @relation("UserTransactions", fields: [userId], references: [id])
+  wallet      Wallet @relation(fields: [walletId], references: [id])
+  relatedUser User?  @relation("RelatedUserTransactions", fields: [relatedUserId], references: [id])
+  order       Order? @relation(fields: [orderId], references: [id])
+
+  @@map("transactions")
+}

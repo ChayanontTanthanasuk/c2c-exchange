@@ -1,0 +1,15 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: c2c_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: c2c_crypto_exchange
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+
+volumes:
+  db_data:
